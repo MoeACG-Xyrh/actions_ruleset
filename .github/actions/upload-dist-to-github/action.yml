@@ -1,5 +1,5 @@
 name: Upload Dist to GitHub
-description: Push the build output to MoeACG-Xyrh/xyrh.ruleset and wait for GitHub Pages to serve it
+description: Push the build output to MoeACG-Xyrh/xyrh.ruleset
 inputs:
   gh-email:
     description: Git commit author email
@@ -9,9 +9,6 @@ inputs:
     required: true
   gh-token:
     description: GitHub token with push access to MoeACG-Xyrh/xyrh.ruleset
-    required: true
-  marker:
-    description: Expected deploy marker content
     required: true
 runs:
   using: composite
@@ -36,8 +33,3 @@ runs:
         GH_EMAIL: ${{ inputs.gh-email }}
         GH_USER: ${{ inputs.gh-user }}
         GH_TOKEN: ${{ inputs.gh-token }}
-    - name: Wait for GitHub Pages to serve deployed marker
-      uses: $/.github/actions/wait-for-deploy-marker
-      with:
-        url: https://MoeACG-Xyrh.github.io/xyrh.ruleset/deploy-check.txt
-        expected: ${{ inputs.marker }}

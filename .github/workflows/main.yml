@@ -171,23 +171,15 @@ jobs:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-slim
     steps:
-      # Download the artifact in the background while the deployment marker is prepared
+      # Download the artifact in the background
       - uses: actions/download-artifact@v8
         id: download_build_artifact
         background: true
         with:
           name: build-artifact-${{ github.sha }}-${{ github.run_number }}
           path: public
-      - name: Prepare deployment marker
-        id: deploy_marker
-        run: |
-          echo "marker_content=${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> $GITHUB_OUTPUT
       # Wait for the artifact to be downloaded before deploying
       - wait: download_build_artifact
-      - name: Write deployment marker
-        run: |
-          echo "${{ steps.deploy_marker.outputs.marker_content }}" > public/deploy-check.txt
-      # Deploy to GitHub Pages
       - name: Upload Dist to GitHub
         id: upload_dist_to_github
         uses: $/.github/actions/upload-dist-to-github
@@ -196,9 +188,8 @@ jobs:
           gh-email: ${{ secrets.GIT_EMAIL }}
           gh-user: ${{ secrets.GIT_USER }}
           gh-token: ${{ secrets.GIT_TOKEN }}
-          marker: ${{ steps.deploy_marker.outputs.marker_content }}
 
-      # We wait for GitHub Dist to be deployed and served before archiving it
+      # Wait for the dist repo upload to finish before archiving it
       - wait: upload_dist_to_github
       - name: Archive dist repo
         if: always() && steps.upload_dist_to_github.outcome == 'success'
