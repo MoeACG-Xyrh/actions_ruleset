@@ -16,6 +16,12 @@ export const buildPublic = task(require.main === module, __filename)(async (span
     )));
   });
 
+  await span.traceChild('remove obsolete public files', SpanCategory.FsWrite).traceAsyncFn(async () => {
+    await Promise.all(['index.html', '_headers', '404.html'].map(
+      (file) => fsp.rm(path.join(PUBLIC_DIR, file), { force: true })
+    ));
+  });
+
   return Promise.all([
     compareAndWriteFile(
       span,
