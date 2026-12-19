@@ -14,6 +14,7 @@ describe('surgeDomainset', () => {
       '; semicolon comment',
       'example.com',
       '.suffix.org',
+      '+.mihomo-suffix.org',
       'inline.test # trailing #2 comment',
       '  .padded.net  '
     ]);
@@ -22,7 +23,7 @@ describe('surgeDomainset', () => {
     const ir2 = new RuleSet().ingest(source).addDomain('extra.test').compile();
 
     expect(ir1.domains).toEqual(['example.com', 'inline.test']);
-    expect(ir1.domainSuffixes).toEqual(['padded.net', 'suffix.org']);
+    expect(ir1.domainSuffixes).toEqual(['padded.net', 'suffix.org', 'mihomo-suffix.org']);
     expect(ir2.domains).toEqual(['extra.test', 'example.com', 'inline.test']);
   });
 });

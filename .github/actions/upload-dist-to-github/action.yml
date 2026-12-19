@@ -1,5 +1,5 @@
 name: Upload Dist to GitHub
-description: Push the build output to SukkaLab/ruleset.skk.moe and wait for GitHub Pages to serve it
+description: Push the build output to MoeACG-Xyrh/xyrh.ruleset and wait for GitHub Pages to serve it
 inputs:
   gh-email:
     description: Git commit author email
@@ -8,7 +8,7 @@ inputs:
     description: Git commit author name and GitHub username
     required: true
   gh-token:
-    description: GitHub token with push access to SukkaLab/ruleset.skk.moe
+    description: GitHub token with push access to MoeACG-Xyrh/xyrh.ruleset
     required: true
   marker:
     description: Expected deploy marker content
@@ -19,17 +19,16 @@ runs:
     - name: Upload Dist to GitHub
       shell: bash
       run: |
-        gh repo unarchive SukkaLab/ruleset.skk.moe --yes
-        git clone --filter=tree:0 --no-tags https://${GH_USER}:${GH_TOKEN}@github.com/SukkaLab/ruleset.skk.moe.git ./deploy-git-github
+        gh repo unarchive MoeACG-Xyrh/xyrh.ruleset --yes
+        git clone --filter=tree:0 --no-tags https://${GH_USER}:${GH_TOKEN}@github.com/MoeACG-Xyrh/xyrh.ruleset.git ./deploy-git-github
         cd ./deploy-git-github
         git config push.default matching
         git config user.email "${GH_EMAIL}"
         git config user.name "${GH_USER}"
         rm -rf ./*
         cp -rf ../public/* ./
-        echo "ruleset-mirror.skk.moe" > CNAME
         git add --all .
-        git commit -m "deploy: https://github.com/SukkaW/Surge/commit/${GITHUB_SHA}"
+        git commit -m "deploy: https://github.com/MoeACG-Xyrh/actions_ruleset/commit/${GITHUB_SHA}"
         git push --quiet --force origin HEAD:master
         cd ..
         rm -rf ./deploy-git-github
@@ -40,5 +39,5 @@ runs:
     - name: Wait for GitHub Pages to serve deployed marker
       uses: $/.github/actions/wait-for-deploy-marker
       with:
-        url: https://ruleset-mirror.skk.moe/deploy-check.txt
+        url: https://MoeACG-Xyrh.github.io/xyrh.ruleset/deploy-check.txt
         expected: ${{ inputs.marker }}

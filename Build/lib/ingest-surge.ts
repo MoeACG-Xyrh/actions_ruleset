@@ -38,7 +38,9 @@ function ingestDomainsetLine(sink: RuleSink, raw: string): void {
     return;
   }
 
-  if (line.charCodeAt(0) === 46 /* '.' */) {
+  if (line.charCodeAt(0) === 43 /* '+' */ && line.charCodeAt(1) === 46 /* '.' */) {
+    sink.addDomainSuffix(line.slice(2));
+  } else if (line.charCodeAt(0) === 46 /* '.' */) {
     sink.addDomainSuffix(line.slice(1));
   } else {
     sink.addDomain(line);

@@ -4,7 +4,6 @@ import fs from 'node:fs';
 
 import { downloadPreviousBuild } from './download-previous-build';
 import { buildCommon } from './build-common';
-import { buildRejectIPList } from './build-reject-ip-list';
 import { buildAppleCdn } from './build-apple-cdn';
 import { buildAICIDR } from './build-ai-cidr';
 import { buildRejectDomainSet } from './build-reject-domainset';
@@ -14,11 +13,7 @@ import { buildDomesticRuleset } from './build-domestic-direct-lan-ruleset-dns-ma
 import { buildGlobalRuleset } from './build-global-server-dns-mapping';
 import { buildStreamService } from './build-stream-service';
 
-import { buildRedirectModule } from './build-sgmodule-redirect';
-import { buildAlwaysRealIPModule } from './build-sgmodule-always-realip';
-
 import { buildTelegram } from './build-telegram';
-import { downloadMockAssets } from './download-mock-assets';
 
 import { buildPublic } from './build-public';
 import { buildCloudMounterRules } from './build-cloudmounter-rules';
@@ -100,7 +95,6 @@ const buildFinishedLock = path.join(ROOT_DIR, '.BUILD_FINISHED');
       Promise.all([
         downloadPreviousBuildPromise,
         downloadPreviousBuildPromise.then(() => buildCommon()),
-        downloadPreviousBuildPromise.then(() => buildRejectIPList()),
         downloadPreviousBuildPromise.then(() => buildAppleCdn()),
         downloadPreviousBuildPromise.then(() => buildAICIDR()),
         downloadPreviousBuildPromise.then(() => farm.buildCdnDownloadConf()),
@@ -109,12 +103,9 @@ const buildFinishedLock = path.join(ROOT_DIR, '.BUILD_FINISHED');
         downloadPreviousBuildPromise.then(() => buildSpeedtestDomainSet()),
         downloadPreviousBuildPromise.then(() => buildDomesticRuleset()),
         downloadPreviousBuildPromise.then(() => buildGlobalRuleset()),
-        downloadPreviousBuildPromise.then(() => buildRedirectModule()),
-        downloadPreviousBuildPromise.then(() => buildAlwaysRealIPModule()),
         downloadPreviousBuildPromise.then(() => buildStreamService()),
         downloadPreviousBuildPromise.then(() => farm.buildMicrosoftCdn()),
-        downloadPreviousBuildPromise.then(() => buildCloudMounterRules()),
-        downloadMockAssets()
+        downloadPreviousBuildPromise.then(() => buildCloudMounterRules())
       ]),
       downloadPreviousBuildPromise.then(() => buildTelegram())
     ]);

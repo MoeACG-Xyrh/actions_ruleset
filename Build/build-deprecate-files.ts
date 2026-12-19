@@ -15,6 +15,7 @@ const DEPRECATED_FILES = [
 const REMOVED_FILES = [
   'Internal/chnroutes.txt',
   'List/internal/appprofile.php',
+  'Clash/**/*.txt',
   'Clash/domainset/steam.txt',
   'Clash/domainset/clash_fake_ip_filter.txt',
   'Clash/non_ip/clash_fake_ip_filter.txt',
@@ -47,7 +48,7 @@ export const buildDeprecateFiles = task(require.main === module, __filename)((sp
 
     promises.push(
       compareAndWriteFile(childSpan, content, path.resolve(OUTPUT_SURGE_DIR, `${filePath}.conf`)),
-      compareAndWriteFile(childSpan, content, path.resolve(OUTPUT_CLASH_DIR, `${filePath}.txt`))
+      compareAndWriteFile(childSpan, content, path.resolve(OUTPUT_CLASH_DIR, `${filePath}.yaml`))
     );
   }
 

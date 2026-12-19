@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { RuleSet } from 'split-tunnel';
-import { surgeDomainset } from './lib/ingest-surge';
+import { parse as parseYaml } from 'yaml';
+import { surgeDomainset, surgeRuleset } from './lib/ingest-surge';
 
 import tldts from 'tldts-experimental';
 import { SpanCategory, task } from './trace';
@@ -78,14 +79,15 @@ export const buildSpeedtestDomainSet = task(require.main === module, __filename)
 
     const [localSpeedtest, prevSpeedtest, speedtestHosts, librespeedBackends] = await Promise.all([
       readFileIntoProcessedArray(path.resolve(SOURCE_DIR, 'domainset/speedtest.conf')),
-      readFileIntoProcessedArray(speedtest.paths.surge),
+      readFileIntoProcessedArray(speedtest.paths.mihomo),
       span.traceChildPromise('get speedtest.net servers', getSpeedtestHostsGroupsPromise, SpanCategory.Network),
       span.traceChildPromise('get librespeed backends', getLibrespeedBackendsPromise, SpanCategory.Network)
     ]);
+    const previousSpeedtestRules = (parseYaml(prevSpeedtest.join('\n')) as { payload?: string[] } | null)?.payload ?? [];
 
     const ir = span.traceChildSync('build RuleIR', () => new RuleSet()
       .ingest(surgeDomainset(localSpeedtest))
-      .ingest(surgeDomainset(prevSpeedtest))
+      .ingest(surgeRuleset(previousSpeedtestRules))
       .addDomain(speedtestHosts)
       .addDomain(librespeedBackends)
       .compile(), SpanCategory.Compute);

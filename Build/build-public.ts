@@ -1,16 +1,13 @@
 import path from 'node:path';
-import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 
 import { SpanCategory, task } from './trace';
 import { treeDir, TreeFileType } from './lib/tree-dir';
 import type { TreeType, TreeTypeArray } from './lib/tree-dir';
 
-import { OUTPUT_MOCK_DIR, OUTPUT_MODULES_DIR, PUBLIC_DIR, ROOT_DIR } from './constants/dir';
+import { PUBLIC_DIR } from './constants/dir';
 import { writeFile } from './lib/misc';
 import { fastStringCompare } from 'foxts/fast-string-compare';
-import type { VoidOrVoidArray } from './lib/misc';
-import picocolors from 'picocolors';
 import { tagged as html } from 'foxts/tagged';
 import { compareAndWriteFile } from './lib/rules/output';
 import { appendArrayInPlace } from 'foxts/append-array-in-place';
@@ -34,36 +31,16 @@ const priorityOrder: Record<'default' | string & {}, number> = {
   default: Number.MAX_VALUE
 };
 
-const closedRootFolders = [
-  'Mock',
-  'Internal'
-];
-
-async function copyDirContents(srcDir: string, destDir: string, promises: Array<Promise<VoidOrVoidArray>> = []): Promise<Array<Promise<VoidOrVoidArray>>> {
-  for await (const entry of await fsp.opendir(srcDir)) {
-    const src = path.join(srcDir, entry.name);
-    const dest = path.join(destDir, entry.name);
-    if (entry.isDirectory()) {
-      console.warn(picocolors.red('[build public] cant copy directory'), src);
-    } else {
-      promises.push(fsp.copyFile(src, dest, fs.constants.COPYFILE_FICLONE));
-    }
-  }
-
-  return promises;
-}
+const closedRootFolders: string[] = [];
 
 export const buildPublic = task(require.main === module, __filename)(async (span) => {
-  await span.traceChild('copy rest of the files', SpanCategory.FsWrite).traceAsyncFn(async () => {
-    const p: Array<Promise<any>> = [];
-
-    fs.mkdirSync(OUTPUT_MODULES_DIR, { recursive: true });
-    p.push(copyDirContents(path.join(ROOT_DIR, 'Modules'), OUTPUT_MODULES_DIR, p));
-
-    fs.mkdirSync(OUTPUT_MOCK_DIR, { recursive: true });
-    p.push(copyDirContents(path.join(ROOT_DIR, 'Mock'), OUTPUT_MOCK_DIR, p));
-
-    await Promise.all(p);
+  await span.traceChild('prune non-Clash directories', SpanCategory.FsWrite).traceAsyncFn(async () => {
+    const entries = await fsp.readdir(PUBLIC_DIR, { withFileTypes: true });
+    await Promise.all(entries.map((entry) => (
+      entry.isDirectory() && entry.name !== 'Clash'
+        ? fsp.rm(path.join(PUBLIC_DIR, entry.name), { recursive: true, force: true })
+        : Promise.resolve()
+    )));
   });
 
   const html = await span
@@ -90,7 +67,7 @@ export const buildPublic = task(require.main === module, __filename)(async (span
       [
         '# <pre>',
         '#########################################',
-        '# Sukka\'s Ruleset - 404 Not Found',
+        '# xyrh Ruleset - 404 Not Found',
         '################## EOF ##################</pre>'
       ],
       path.join(PUBLIC_DIR, '404.html')
@@ -98,11 +75,10 @@ export const buildPublic = task(require.main === module, __filename)(async (span
     compareAndWriteFile(
       span,
       [
-        '# This is a Robot-managed repo containing only output',
-        '# The source code is located at [Sukkaw/Surge](https://github.com/Sukkaw/Surge)',
-        '# Please follow the development at the source code repo instead',
-        '',
-        '![GitHub repo size](https://img.shields.io/github/repo-size/sukkalab/ruleset.skk.moe?style=flat-square)'
+        '# This is a Robot-managed repo containing only Clash rules output',
+        '# The source code is located at [actions_ruleset](https://github.com/MoeACG-Xyrh/actions_ruleset)',
+        '# Based on [Sukkaw/Surge](https://github.com/Sukkaw/Surge), licensed under AGPL-3.0',
+        '# Please follow the development at the source code repo instead'
       ],
       path.join(PUBLIC_DIR, 'README.md')
     ),

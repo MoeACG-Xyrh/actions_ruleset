@@ -45,7 +45,7 @@ jobs:
         uses: actions/checkout@v7
         background: true
         with:
-          repository: SukkaLab/ruleset.skk.moe
+          repository: MoeACG-Xyrh/xyrh.ruleset
           # during a race condition the dist repo may be private, use token to clone
           token: ${{ secrets.GIT_TOKEN }}
           persist-credentials: false
@@ -97,8 +97,8 @@ jobs:
           fi
           rm -rf "${{ steps.ramdisk.outputs.build_dir }}/.git"
 
-          if [ ! -d ${{ steps.ramdisk.outputs.build_dir }}/List ]; then
-            echo "List not found"
+          if [ ! -d ${{ steps.ramdisk.outputs.build_dir }}/Clash ]; then
+            echo "Clash not found"
             exit 1
           fi
           echo "public directory is ready: ${{ steps.ramdisk.outputs.build_dir }}"
@@ -155,7 +155,7 @@ jobs:
           path: public
       - name: Diff
         run: |
-          git clone --filter=tree:0 --no-tags https://${GH_USER}:${GH_TOKEN}@github.com/SukkaLab/ruleset.skk.moe.git ./deploy-git >/dev/null 2>&1
+          git clone --filter=tree:0 --no-tags https://${GH_USER}:${GH_TOKEN}@github.com/MoeACG-Xyrh/xyrh.ruleset.git ./deploy-git >/dev/null 2>&1
           cd ./deploy-git
           git fetch origin master >/dev/null 2>&1
           rm -rf ./*
@@ -171,8 +171,6 @@ jobs:
     name: Deploy
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-slim
-    env:
-      WRANGLER_VERSION: "4.156.1"
     steps:
       # Download the artifact in the background while the deployment marker is prepared
       - uses: actions/download-artifact@v8
@@ -190,7 +188,7 @@ jobs:
       - name: Write deployment marker
         run: |
           echo "${{ steps.deploy_marker.outputs.marker_content }}" > public/deploy-check.txt
-      # Deploy to Cloudflare, GitLab, and GitHub in parallel
+      # Deploy to GitHub Pages
       - name: Upload Dist to GitHub
         id: upload_dist_to_github
         uses: $/.github/actions/upload-dist-to-github
@@ -200,43 +198,13 @@ jobs:
           gh-user: ${{ secrets.GIT_USER }}
           gh-token: ${{ secrets.GIT_TOKEN }}
           marker: ${{ steps.deploy_marker.outputs.marker_content }}
-      - name: Deploy to Cloudflare Pages
-        id: deploy_cloudflare
-        uses: $/.github/actions/deploy-cloudflare-pages
-        background: true
-        with:
-          api-token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          account-id: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wrangler-version: ${{ env.WRANGLER_VERSION }}
-          marker: ${{ steps.deploy_marker.outputs.marker_content }}
-      - name: Upload Dist to GitLab
-        id: deploy_gitlab
-        background: true
-        run: |
-          git clone --filter=tree:0 --no-tags https://${GITLAB_TOKEN_NAME}:${GITLAB_TOKEN}@gitlab.com/SukkaW/ruleset.skk.moe.git ./deploy-git-gitlab
-          cd ./deploy-git-gitlab
-          git config push.default matching
-          git config user.email "${GITLAB_EMAIL}"
-          git config user.name "${GITLAB_USER}"
-          rm -rf ./*
-          cp -rf ../public/* ./
-          git add --all .
-          git commit -m "deploy: https://github.com/SukkaW/Surge/commit/${GITHUB_SHA}"
-          git push --quiet --force origin HEAD:master
-          cd ..
-          rm -rf ./deploy-git-gitlab
-        env:
-          GITLAB_EMAIL: ${{ secrets.GITLAB_EMAIL }}
-          GITLAB_USER: ${{ secrets.GITLAB_USER }}
-          GITLAB_TOKEN_NAME: ${{ secrets.GITLAB_TOKEN_NAME }}
-          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
 
       # We wait for GitHub Dist to be deployed and served before archiving it
       - wait: upload_dist_to_github
       - name: Archive dist repo
         if: always() && steps.upload_dist_to_github.outcome == 'success'
         run: |
-          gh repo archive SukkaLab/ruleset.skk.moe --yes
+          gh repo archive MoeACG-Xyrh/xyrh.ruleset --yes
         env:
           GH_TOKEN: ${{ secrets.GIT_TOKEN }}
 
