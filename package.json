@@ -21,7 +21,7 @@
     "release": "bumpp packages/split-tunnel/package.json --install --commit \"release: %s\" --tag \"%s\""
   },
   "author": "",
-  "license": "ISC",
+  "license": "AGPL-3.0",
   "dependencies": {
     "@ghostery/adblocker": "^2.20.3",
     "@henrygd/queue": "^1.2.1",

@@ -12,8 +12,8 @@ import { requestWithLog } from './lib/fetch-retry';
 import { isDirectoryEmptySync } from './lib/misc';
 import { isCI } from 'ci-info';
 
-const GITHUB_CODELOAD_URL = 'https://codeload.github.com/sukkalab/ruleset.skk.moe/tar.gz/master';
-const GITLAB_CODELOAD_URL = 'https://gitlab.com/SukkaW/ruleset.skk.moe/-/archive/master/ruleset.skk.moe-master.tar.gz';
+const GITHUB_CODELOAD_URL = 'https://codeload.github.com/MoeACG-Xyrh/xyrh.ruleset/tar.gz/master';
+const GITLAB_CODELOAD_URL = 'https://gitlab.com/MoeACG-Xyrh/xyrh.ruleset/-/archive/master/xyrh.ruleset-master.tar.gz';
 
 export const downloadPreviousBuild = task(require.main === module, __filename)(async (span) => {
   if (fs.existsSync(PUBLIC_DIR) && !isDirectoryEmptySync(PUBLIC_DIR)) {
@@ -63,7 +63,7 @@ export const downloadPreviousBuild = task(require.main === module, __filename)(a
       // Since we are using GET, we need to end the write immediately
     ).end();
 
-    const pathPrefix = 'ruleset.skk.moe-master/';
+    const pathPrefix = 'xyrh.ruleset-master/';
 
     return pipeline(
       respBody,

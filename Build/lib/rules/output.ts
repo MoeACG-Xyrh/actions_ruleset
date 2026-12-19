@@ -9,23 +9,11 @@ import {
   writeFileLines as splitTunnelWriteFileLines
 } from 'split-tunnel/fs';
 import type { WriteFileResult } from 'split-tunnel/fs';
-import { legacyClashPremium } from 'split-tunnel/legacy-clash-premium';
 import { mihomo } from 'split-tunnel/mihomo';
-import { singBox } from 'split-tunnel/sing-box';
-import { surfboard } from 'split-tunnel/surfboard';
-import { surge } from 'split-tunnel/surge';
 
 import { SpanCategory } from '../../trace';
 import type { Span } from '../../trace';
-import {
-  OUTPUT_CLASH_DIR,
-  OUTPUT_LEAGCY_CLASH_PREMIUM_DIR,
-  OUTPUT_MODULES_DIR,
-  OUTPUT_SINGBOX_DIR,
-  OUTPUT_SURFBOARD_DIR,
-  OUTPUT_SURGE_DIR
-} from '../../constants/dir';
-import { emitSurgeMitmSgmodule } from '../writing-strategy/surge';
+import { OUTPUT_CLASH_DIR } from '../../constants/dir';
 
 const ADGUARD_BANNER_DEFAULTS = {
   expires: '6 hours',
@@ -33,8 +21,18 @@ const ADGUARD_BANNER_DEFAULTS = {
   homepage: 'https://github.com/SukkaW/Surge'
 } as const;
 
+export function isClashOutputPath(filePath: string): boolean {
+  const relative = path.relative(OUTPUT_CLASH_DIR, filePath);
+  return relative !== '' && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+}
+
+function isAllowedOutputPath(filePath: string): boolean {
+  // Root-level files are the generated HTML/headers/README; the only rule directory kept is Clash.
+  return isClashOutputPath(filePath) || path.dirname(path.resolve(filePath)) === path.dirname(OUTPUT_CLASH_DIR);
+}
+
 export function writeArtifact(span: Span, filePath: string, artifact: Artifact): Promise<WriteFileResult> {
-  if (artifact.content === null) {
+  if (!isAllowedOutputPath(filePath) || artifact.content === null) {
     return Promise.resolve({ filePath, status: 'skipped' });
   }
   return span.traceChildAsync('writing ' + filePath, async (fileSpan) => {
@@ -63,6 +61,9 @@ export function logWriteResults(results: readonly WriteFileResult[]): void {
 }
 
 export async function compareAndWriteFile(span: Span, lines: readonly string[], filePath: string): Promise<void> {
+  if (!isAllowedOutputPath(filePath)) {
+    return;
+  }
   const result = await span.traceChildAsync('writing ' + filePath, async (fileSpan) => {
     const res = await splitTunnelCompareAndWriteFile(filePath, lines);
     fileSpan.setCategory(res.status === 'unchanged' ? SpanCategory.FsRead : SpanCategory.FsWrite);
@@ -72,6 +73,9 @@ export async function compareAndWriteFile(span: Span, lines: readonly string[], 
 }
 
 export function writeFileLines(span: Span, lines: readonly string[], filePath: string): Promise<void> {
+  if (!isAllowedOutputPath(filePath)) {
+    return Promise.resolve();
+  }
   return span.traceChildAsync(
     'writing ' + filePath,
     () => splitTunnelWriteFileLines(filePath, lines),
@@ -85,6 +89,34 @@ function materializeMetadata(metadata: HashBannerMetadata): HashBannerMetadata {
     description: metadata.description,
     dataSources: metadata.dataSources ? Array.from(metadata.dataSources) : undefined,
     date: metadata.date ?? new Date()
+  };
+}
+
+const BANNER_BOUNDARY = '#########################################';
+const BANNER_FOOTER = '################## EOF ##################';
+
+export function toMihomoRuleProvider(artifact: Artifact): Artifact {
+  if (artifact.content === null) {
+    return artifact;
+  }
+
+  const lines = artifact.content.split('\n');
+  let bodyStart = 0;
+  if (lines[0] === BANNER_BOUNDARY) {
+    bodyStart = lines.indexOf(BANNER_BOUNDARY, 1) + 1;
+  }
+  let bodyEnd = lines.length;
+  while (bodyEnd > bodyStart && (lines[bodyEnd - 1] === '' || lines[bodyEnd - 1] === BANNER_FOOTER)) {
+    bodyEnd -= 1;
+  }
+
+  const payloadLines = bodyEnd === bodyStart
+    ? ['payload: []']
+    : ['payload:', ...lines.slice(bodyStart, bodyEnd).map(line => `  - ${JSON.stringify(line)}`)];
+
+  return {
+    ...artifact,
+    content: [...lines.slice(0, bodyStart), ...payloadLines, ...lines.slice(bodyEnd)].join('\n')
   };
 }
 
@@ -102,19 +134,11 @@ export interface IpOutputOptions {
 }
 
 export interface ThreeTargetPaths {
-  readonly surge: string,
-  readonly mihomo: string,
-  readonly singBox: string
+  readonly mihomo: string
 }
 
-export interface FiveTargetPaths extends ThreeTargetPaths {
-  readonly legacyClashPremium: string,
-  readonly surfboard: string
-}
-
-export interface NonIpTargetPaths extends FiveTargetPaths {
-  readonly mitmModule?: string
-}
+export type FiveTargetPaths = ThreeTargetPaths;
+export type NonIpTargetPaths = ThreeTargetPaths;
 
 export interface OutputDestination<TPaths> {
   readonly paths: TPaths,
@@ -129,12 +153,7 @@ export interface OutputResolver {
 }
 
 export function output(span: Span, baseDir?: string): OutputResolver {
-  const surgeDir = baseDir ? path.join(baseDir, 'List') : OUTPUT_SURGE_DIR;
   const clashDir = baseDir ? path.join(baseDir, 'Clash') : OUTPUT_CLASH_DIR;
-  const legacyClashDir = baseDir ? path.join(baseDir, 'LegacyClashPremium') : OUTPUT_LEAGCY_CLASH_PREMIUM_DIR;
-  const surfboardDir = baseDir ? path.join(baseDir, 'Surfboard') : OUTPUT_SURFBOARD_DIR;
-  const singboxDir = baseDir ? path.join(baseDir, 'sing-box') : OUTPUT_SINGBOX_DIR;
-  const modulesDir = baseDir ? path.join(baseDir, 'Modules') : OUTPUT_MODULES_DIR;
 
   function resolve(logicalPath: DomainsetLogicalPath): OutputDestination<ThreeTargetPaths>;
   function resolve(logicalPath: NonIpLogicalPath, options?: NonIpOutputOptions): OutputDestination<NonIpTargetPaths>;
@@ -143,23 +162,17 @@ export function output(span: Span, baseDir?: string): OutputResolver {
   function resolve(
     logicalPath: LogicalPath,
     options?: NonIpOutputOptions | IpOutputOptions
-  ): OutputDestination<ThreeTargetPaths | FiveTargetPaths | NonIpTargetPaths> {
+  ): OutputDestination<ThreeTargetPaths> {
     if (logicalPath.startsWith('domainset/')) {
       const paths: ThreeTargetPaths = {
-        surge: path.join(surgeDir, `${logicalPath}.conf`),
-        mihomo: path.join(clashDir, `${logicalPath}.txt`),
-        singBox: path.join(singboxDir, `${logicalPath}.json`)
+        mihomo: path.join(clashDir, `${logicalPath}.yaml`)
       };
       return {
         paths,
         write(ir: RuleIR, metadata: HashBannerMetadata): Promise<WriteFileResult[]> {
           return span.traceChildAsync('RuleOutput#' + logicalPath, async (childSpan) => {
             const meta = materializeMetadata(metadata);
-            const results = await Promise.all([
-              writeArtifact(childSpan, paths.surge, childSpan.traceChildSync('emit surge/domainset', () => surge.domainset(ir, meta), SpanCategory.Compute)),
-              writeArtifact(childSpan, paths.mihomo, childSpan.traceChildSync('emit mihomo/domainset', () => mihomo.domainset(ir, meta), SpanCategory.Compute)),
-              writeArtifact(childSpan, paths.singBox, childSpan.traceChildSync('emit sing-box/ruleset', () => singBox.ruleset(ir), SpanCategory.Compute))
-            ]);
+            const results = [await writeArtifact(childSpan, paths.mihomo, childSpan.traceChildSync('emit mihomo/ruleProvider', () => toMihomoRuleProvider(mihomo.classical(ir, meta)), SpanCategory.Compute))];
             logWriteResults(results);
             return results;
           });
@@ -168,25 +181,16 @@ export function output(span: Span, baseDir?: string): OutputResolver {
     }
 
     if (options && 'preset' in options && options.preset && logicalPath.startsWith('ip/')) {
-      const preset = options.preset;
       const paths: ThreeTargetPaths = {
-        surge: path.join(surgeDir, `${logicalPath}.conf`),
-        mihomo: path.join(clashDir, `${logicalPath}.txt`),
-        singBox: path.join(singboxDir, `${logicalPath}.json`)
+        mihomo: path.join(clashDir, `${logicalPath}.yaml`)
       };
       return {
         paths,
         write(ir: RuleIR, metadata: HashBannerMetadata): Promise<WriteFileResult[]> {
           return span.traceChildAsync('RuleOutput#' + logicalPath, async (childSpan) => {
             const meta = materializeMetadata(metadata);
-            const mihomoArtifact = preset === 'ipcidr'
-              ? childSpan.traceChildSync('emit mihomo/ipcidr', () => mihomo.ipcidr(ir, meta), SpanCategory.Compute)
-              : childSpan.traceChildSync('emit mihomo/classical', () => mihomo.classical(ir, meta), SpanCategory.Compute);
-            const results = await Promise.all([
-              writeArtifact(childSpan, paths.surge, childSpan.traceChildSync('emit surge/ruleset', () => surge.ruleset(ir, meta), SpanCategory.Compute)),
-              writeArtifact(childSpan, paths.mihomo, mihomoArtifact),
-              writeArtifact(childSpan, paths.singBox, childSpan.traceChildSync('emit sing-box/ruleset', () => singBox.ruleset(ir), SpanCategory.Compute))
-            ]);
+            const mihomoArtifact = childSpan.traceChildSync('emit mihomo/ruleProvider', () => toMihomoRuleProvider(mihomo.classical(ir, meta)), SpanCategory.Compute);
+            const results = [await writeArtifact(childSpan, paths.mihomo, mihomoArtifact)];
             logWriteResults(results);
             return results;
           });
@@ -194,17 +198,8 @@ export function output(span: Span, baseDir?: string): OutputResolver {
       };
     }
 
-    const mitmModule = options && 'mitmModule' in options && options.mitmModule
-      ? path.join(modulesDir, `${options.mitmModule}.sgmodule`)
-      : undefined;
-
     const paths: NonIpTargetPaths = {
-      surge: path.join(surgeDir, `${logicalPath}.conf`),
-      mihomo: path.join(clashDir, `${logicalPath}.txt`),
-      legacyClashPremium: path.join(legacyClashDir, `${logicalPath}.txt`),
-      surfboard: path.join(surfboardDir, `${logicalPath}.conf`),
-      singBox: path.join(singboxDir, `${logicalPath}.json`),
-      mitmModule
+      mihomo: path.join(clashDir, `${logicalPath}.yaml`)
     };
 
     return {
@@ -212,17 +207,7 @@ export function output(span: Span, baseDir?: string): OutputResolver {
       write(ir: RuleIR, metadata: HashBannerMetadata): Promise<WriteFileResult[]> {
         return span.traceChildAsync('RuleOutput#' + logicalPath, async (childSpan) => {
           const meta = materializeMetadata(metadata);
-          const writes: Array<Promise<WriteFileResult>> = [
-            writeArtifact(childSpan, paths.surge, childSpan.traceChildSync('emit surge/ruleset', () => surge.ruleset(ir, meta), SpanCategory.Compute)),
-            writeArtifact(childSpan, paths.mihomo, childSpan.traceChildSync('emit mihomo/classical', () => mihomo.classical(ir, meta), SpanCategory.Compute)),
-            writeArtifact(childSpan, paths.legacyClashPremium, childSpan.traceChildSync('emit legacy-clash-premium/classical', () => legacyClashPremium.classical(ir, meta), SpanCategory.Compute)),
-            writeArtifact(childSpan, paths.surfboard, childSpan.traceChildSync('emit surfboard/ruleset', () => surfboard.ruleset(ir, meta), SpanCategory.Compute)),
-            writeArtifact(childSpan, paths.singBox, childSpan.traceChildSync('emit sing-box/ruleset', () => singBox.ruleset(ir), SpanCategory.Compute))
-          ];
-          if (paths.mitmModule) {
-            writes.push(writeArtifact(childSpan, paths.mitmModule, childSpan.traceChildSync('emit surge/mitm-sgmodule', () => emitSurgeMitmSgmodule(ir), SpanCategory.Compute)));
-          }
-          const results = await Promise.all(writes);
+          const results = [await writeArtifact(childSpan, paths.mihomo, childSpan.traceChildSync('emit mihomo/ruleProvider', () => toMihomoRuleProvider(mihomo.classical(ir, meta)), SpanCategory.Compute))];
           logWriteResults(results);
           return results;
         });
